@@ -1161,7 +1161,13 @@ class DashboardServer:
             if not _valid(tok):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             safe = re.sub(r'[/\\]', '', filename)
-            path = self._uploads_dir / safe
+            # Resolve and re-check: a name of ".." survives the substitution
+            # above and would otherwise address the parent folder.
+            path = (self._uploads_dir / safe).resolve()
+            try:
+                path.relative_to(self._uploads_dir.resolve())
+            except ValueError:
+                return JSONResponse({"error": "Not found"}, status_code=404)
             if not path.exists() or not path.is_file():
                 return JSONResponse({"error": "Not found"}, status_code=404)
             return FileResponse(str(path), filename=safe)

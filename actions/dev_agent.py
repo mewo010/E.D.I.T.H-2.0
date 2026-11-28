@@ -16,7 +16,8 @@ def get_base_dir():
 
 
 BASE_DIR         = get_base_dir()
-API_CONFIG_PATH  = BASE_DIR / "config" / "api_keys.json"
+from core import paths as _paths
+API_CONFIG_PATH  = _paths.config_file()
 PROJECTS_DIR     = Path.home() / "Desktop" / "JarvisProjects"
 MAX_FIX_ATTEMPTS = 5
 # Model choice, timeout and fallback ladder all live in core/gemini.py.
@@ -188,7 +189,11 @@ def _write_file(
 ) -> str:
     model = _get_model(MODEL_WRITER)
 
-    file_path = file_info["path"]
+    # The path comes from a model, and a model can be talked into writing
+    # anywhere by a description that contains a path. Confine it to the project.
+    file_path = _safe_rel(project_dir, file_info.get("path", ""))
+    if not file_path:
+        raise ValueError("refusing a file path outside the project")
     file_desc = file_info.get("description", "")
     file_imports = file_info.get("imports", [])
 
@@ -305,12 +310,9 @@ def _open_vscode(project_dir: Path) -> bool:
     ]
     for cmd in vscode_candidates:
         try:
-            subprocess.Popen(
-                [cmd, str(project_dir)],
-                shell=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
+            # A fixed argv, never a shell string: the candidate paths contain
+            # spaces on Windows and no shell is needed to launch them.
+            subprocess.Popen([cmd, str(project_dir)])
             time.sleep(1.5)
             print(f"[DevAgent] 💻 VSCode opened: {project_dir}")
             return True
@@ -318,12 +320,39 @@ def _open_vscode(project_dir: Path) -> bool:
             continue
     return False
 
+# The interpreters a generated project may be started with. A run command is
+# model output, so it is treated as untrusted input: no shell, no metacharacters
+# and no arbitrary binary. Anything outside this list is not run.
+_RUNNERS = {"python", "python3", "node", "npm", "npx", "pytest", "uvicorn",
+            "flask", "cargo", "go", "dotnet", "java", "ruby", "php"}
+_SHELL_CHARS = set(";|&`$><\n\r")
+
+
+def _run_parts(run_command: str) -> list[str] | None:
+    """`run_command` as argv, or None when it is not a plain allow-listed call."""
+    import shlex
+
+    if any(ch in _SHELL_CHARS for ch in run_command or ""):
+        return None
+    try:
+        parts = shlex.split(run_command or "")
+    except ValueError:
+        return None
+    if not parts or Path(parts[0]).stem.lower() not in _RUNNERS:
+        return None
+    if parts[0].lower() in ("python", "python3"):
+        parts[0] = sys.executable
+    return parts
+
+
 def _run_project(run_command: str, project_dir: Path, timeout: int = 30) -> str:
     print(f"[DevAgent] 🚀 Running: {run_command}")
     try:
-        parts = run_command.split()
-        if parts[0].lower() == "python":
-            parts[0] = sys.executable
+        parts = _run_parts(run_command)
+        if parts is None:
+            return ("Refused to run that command: only a plain interpreter call "
+                    "(python, node, npm, pytest, …) is allowed, with no shell "
+                    "metacharacters.")
 
         result = subprocess.run(
             parts,
