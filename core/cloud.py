@@ -2022,7 +2022,8 @@ class Runtime:
                 final, turns = self.brain.run(
                     self.state.history(conv), text, tools=is_message,
                     ctx={"chat": chat, "origin": "telegram" if is_message else "event"},
-                    on_text=lambda t, _final: self.telegram.reply(chat, t, name))
+                    on_text=lambda t, _final, _chat=chat, _name=name:
+                        self.telegram.reply(_chat, t, _name))
                 self.state.save_history(conv, turns)
                 if is_message and final:
                     self.state.add_activity("reply", final[:500])

@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = [".venv", "build", "dist", "mobile", "*.egg-info"]
+
+# Deliberately the rules that catch real defects: undefined names, doubled
+# imports, dead locals, syntax errors, mutable/loop closures. Formatting rules
+# (E1/E2/E5/E7) are the formatter's job, and the legacy tree is too large to
+# reformat in the same change that adds the checks — so they are not enabled
+# here. F401 (unused import) is off too: several modules import for side
+# effects and for public re-export, and this change should not guess which.
+[tool.ruff.lint]
+select = ["F541", "F811", "F821", "F823", "F841", "E9", "B006", "B008", "B023"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+"core/_smoke_harness.py" = ["E402", "B023"]
+"dashboard/server.py" = ["B008"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_unused_configs = true
+ignore_missing_imports = true
+# Only the listed modules are checked; imports of the rest are followed for
+# names but not type-audited (the legacy tree is not annotated yet).
+follow_imports = "silent"
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+# Only the modules with no Qt/network imports are checked in CI to start with;
+# widen this list as more modules are typed.
+files = [
+    "core/paths.py",
+    "core/undo.py",
+    "core/tasks/store.py",
+    "memory/config_manager.py",
+    "memory/memory_manager.py",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
