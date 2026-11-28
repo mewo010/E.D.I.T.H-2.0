@@ -6,14 +6,21 @@ import threading
 import time
 from pathlib import Path
 
+from core import paths
+
+# User settings live in the per-user data directory (see core/paths.py), not
+# beside the code: a frozen or per-user install cannot write into its own
+# program folder, and an upgrade must not overwrite somebody's key.
+paths.migrate_legacy_locations()
+
+
 def get_base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
+    """Folder holding bundled, read-only resources (works frozen)."""
+    return paths.app_root()
 
 BASE_DIR    = get_base_dir()
-CONFIG_DIR  = BASE_DIR / "config"
-CONFIG_FILE = CONFIG_DIR / "api_keys.json"
+CONFIG_DIR  = paths.config_dir()
+CONFIG_FILE = paths.config_file()
 
 def ensure_config_dir() -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -569,7 +576,8 @@ def save_provider_config(provider_id: str, values: dict) -> None:
 
 
 @_locked
-def save_pipeline(stt: str = None, llm: str = None, tts: str = None) -> None:
+def save_pipeline(stt: str | None = None, llm: str | None = None,
+                  tts: str | None = None) -> None:
     """Set one or more pipeline slots. `None` leaves a slot alone; '' clears it."""
     p = get_providers()
     pipe = p.get("pipeline")
@@ -616,9 +624,10 @@ def save_sidecar_first(enabled: bool) -> None:
 
 
 @_locked
-def save_providers(mode: str = None, pipeline: dict = None, creds: dict = None,
-                   sidecar: str = None, sidecar_first: bool = None,
-                   coding: str = None) -> None:
+def save_providers(mode: str | None = None, pipeline: dict | None = None,
+                   creds: dict | None = None, sidecar: str | None = None,
+                   sidecar_first: bool | None = None,
+                   coding: str | None = None) -> None:
     """Write the whole providers block in ONE file write.
 
     The settings panel used to call five setters in a row — one per provider's

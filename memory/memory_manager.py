@@ -6,14 +6,19 @@ from pathlib import Path
 import sys
 
 
+from core import paths
+
+
+# Memory is user data: it goes in the per-user directory and is migrated from
+# the old in-repo location on first import (see core/paths.py).
 def get_base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
+    """Folder holding bundled, read-only resources (works frozen)."""
+    return paths.app_root()
 
 
+paths.migrate_legacy_locations()
 BASE_DIR         = get_base_dir()
-MEMORY_PATH      = BASE_DIR / "memory" / "long_term.json"
+MEMORY_PATH      = paths.memory_file()
 _lock            = Lock()
 MAX_VALUE_LENGTH = 380
 
