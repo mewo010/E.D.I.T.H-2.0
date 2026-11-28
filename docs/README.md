@@ -7,7 +7,9 @@
 | [../AGENTS.md](../AGENTS.md) | Rules for coding agents and contributors (threading, tools, plugins) |
 | [../CHANGELOG.md](../CHANGELOG.md) | What changed, release by release |
 | [windows-installer.md](windows-installer.md) | What the Windows build bundles, and how EDITH-Setup.exe is put together |
+| [api.md](api.md) | The versioned `/api/v1` used by the Android app: pairing, tokens, permissions, events, files, actions |
 | [android-signing.md](android-signing.md) | Creating a keystore and the four signing secrets |
+| [../mobile/README.md](../mobile/README.md) | The Flutter companion: features, mock mode, remote access, build |
 | [implementation-report.md](implementation-report.md) | What this hardening pass delivered, verified, and did not |
 
 ## Keeping docs current

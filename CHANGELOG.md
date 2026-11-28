@@ -28,11 +28,29 @@ All notable changes to E.D.I.T.H 2.0. The project previously used release names
 - `SECURITY.md` threat model and `docs/` index.
 - Rotating file logging (5 MB × 5) and an **EXPORT DIAGNOSTICS** button that
   zips logs and a redacted config.
+- Versioned `/api/v1` beside the web dashboard, which is unchanged: QR pairing
+  (`edith://pair?…` carrying host, port, certificate fingerprint and a one-use
+  code), per-device tokens with read-only / assistant / full-control
+  permissions, a paired-device list with revoke, **DISCONNECT ALL DEVICES** in
+  the PC settings drawer, an audit log, mDNS advertising, a WebSocket event
+  stream (listening/thinking/speaking, streamed replies, tasks, routines,
+  reminders, confirmations), chat, file upload and download, PC screenshot,
+  quick actions (lock, volume, media, open app, Wake-on-LAN info), push-to-talk
+  audio in and out, and phone approval of dangerous actions through the
+  existing confirmation gate. Rate limiting, constant-time comparison and
+  AES-GCM carry over from the dashboard. See `docs/api.md`.
+- `mobile/` — Flutter Android companion: QR pairing with a pinned certificate
+  fingerprint, streaming chat, push-to-talk, live status, tasks and routines,
+  reminders, file transfer, PC screen, quick actions, paired-device settings,
+  biometric/PIN lock, tokens in secure storage, local notifications, an
+  in-app remote-access guide with Tailscale/WireGuard detection, and a
+  mock-server demo mode that runs without a PC.
 - `CHANGELOG.md`.
 - CI for Ubuntu, Windows and macOS on Python 3.11-3.13 (ruff, mypy, pytest,
   secret scan), a Windows PyInstaller + Inno Setup build producing
   `EDITH-Setup.exe` and a portable zip, an Android workflow that signs when the
-  keystore secrets exist and falls back to a debug APK otherwise, a tag-driven
+  keystore secrets exist and falls back to a debug-signed APK/AAB otherwise
+  (Flutter pinned to 3.50.1, analyze and tests before the build), a tag-driven
   release with SHA256 checksums, CodeQL and Dependabot.
 
 ### Fixed

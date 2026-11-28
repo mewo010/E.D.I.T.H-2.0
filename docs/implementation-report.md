@@ -21,6 +21,21 @@ running it, and what was not built.
 | README slimmed + docs/ | Done | `README.md`, `docs/handbook.md` |
 | Split oversized files (1.5) | **Not done** | see "Not delivered" |
 
+### Phase 2 — `/api/v1` server API and Flutter Android app
+
+| Item | Status | Evidence |
+|---|---|---|
+| `/api/v1` router | Done, additive | `dashboard/api_v1.py`, mounted beside the dashboard; existing routes untouched |
+| Pairing + QR + mDNS | Done | `dashboard/api_v1.py` (`cert_fingerprint`, QR `edith://pair?…`), `dashboard/discovery.py` |
+| Device tokens, permissions, revoke, audit | Done | token hashes, read-only/assistant/full_control table, `DELETE /devices/{id}`, audit log, PC **DISCONNECT ALL DEVICES** |
+| WebSocket events, chat, files, screenshot, quick actions, PTT | Done | `dashboard/api_v1.py`; event queues marshal worker-thread publishes onto the loop |
+| Phone-side approval of dangerous actions | Done | `core/confirm.py` gained `bind_remote` / `pending_info` / `resolve_id` |
+| API tests | Done, 49 tests | `tests/test_api_v1.py` (37), `tests/test_discovery.py` (6), `tests/test_confirm_remote.py` (6); full suite green, ruff and mypy clean |
+| API reference | Done | `docs/api.md` |
+| Flutter app | Done | `mobile/` — pairing, chat, push-to-talk, status, tasks/routines, reminders, files, screen, quick actions, device settings, lock, notifications, mock mode |
+| Flutter checks | Done | `flutter analyze` → "No issues found!"; `flutter test` → 22 tests passing |
+| Android CI | Done | `.github/workflows/android.yml`: Flutter 3.50.1 pinned, analyze + test, APK and AAB, signed from `ANDROID_*` secrets with a debug fallback, no `mobile/` guard |
+
 ### Phase 3 — GitHub Actions
 
 Added, YAML-parsed and secret-scanned:
@@ -47,14 +62,6 @@ the new tests only partially cover; a mechanical split without the GUI and
 cloud paths exercised would be a large unreviewed diff presented as "no
 behaviour change". It is the one Phase 1 item deliberately deferred.
 
-### Phase 2 — Flutter mobile app and `/api/v1`
-
-Not built. No `mobile/` directory exists, so the Flutter CI and Android jobs
-explicitly detect the absence and report success without building. The web
-dashboard, its pairing flow, AES-GCM layer, rate limiting and revoke button are
-unchanged and still work as before. Remote-access guidance beyond SECURITY.md
-was not written because the app has no client to configure.
-
 ### Phase 4 — extra features
 
 Not built (auto-update, share sheet, clipboard sync, encrypted backup, offline
@@ -67,7 +74,9 @@ conditional on earlier quality; earlier phases consumed the budget.
 |---|---|---|
 | Windows installer build | Linux runner only; no Windows/Inno Setup | Workflow and `.iss` written and YAML-validated; file paths match the repository |
 | Frozen app launch | Needs a Windows build | Explicit `--add-data` list and a post-build existence check in the workflow |
-| Flutter analyze/build | No `mobile/` app | Jobs guard on `pubspec.yaml` |
+| Flutter APK/AAB build | Not built locally — the sandbox that had the Android SDK/SDK path was lost and the environment caps processes/threads | `flutter analyze` and `flutter test` were run; the release build is left to `android.yml`, which builds both artifacts in CI |
+| Running the app on a phone | No Android device or emulator | Analyse, 22 unit/widget tests and a mock-server mode; the UI was never displayed |
+| Real pairing against a PC | No phone and no desktop session | Pairing, TLS pinning and event parsing unit-tested; documented as unverified end to end |
 | GUI button appearance | PyQt6 not installed, no display | `gui/window.py` compiles; button follows the existing `_btn` pattern |
 | Dashboard over a real phone | No device/browser session | Crypto, KDF and traversal helpers unit-tested |
 | Lock on Windows/macOS | Resolved on Linux | Windows-only packages excluded by marker and documented in the lock header |
