@@ -1,0 +1,45 @@
+# E.D.I.T.H 2.0 — core runtime, required for the app to start.
+#
+# These bounds are what the app is developed and tested against: the lower
+# bound is the oldest version that works, the upper bound stops the next MAJOR
+# release of a dependency from breaking every fresh clone on release day.
+# A fully resolved environment for CI lives in requirements.lock.
+#
+# OS-only packages carry sys_platform markers, so this one file installs the
+# right set on Windows, macOS and Linux.
+
+# ── UI, audio, Gemini Live ────────────────────────────────────────────────────
+PyQt6>=6.6,<7
+sounddevice>=0.4,<1
+numpy>=1.24,<3
+google-genai>=2.8.0,<3
+httpx>=0.27,<1
+
+# ── Web, browser control, media ───────────────────────────────────────────────
+requests>=2.31,<3
+certifi>=2024.2.2
+beautifulsoup4>=4.12,<5
+playwright>=1.40,<2
+pyautogui
+pyperclip
+pillow>=10,<13
+opencv-python>=4.8,<5
+mss>=9,<11
+
+# ── System, files, documents ──────────────────────────────────────────────────
+psutil>=5.9,<8
+send2trash
+python-pptx
+
+# ── Phone dashboard ───────────────────────────────────────────────────────────
+fastapi>=0.110,<1
+uvicorn[standard]>=0.27,<1
+cryptography>=42,<50
+python-multipart>=0.0.9,<1
+qrcode[pil]>=7,<9
+
+# ── Windows-only core (skipped automatically elsewhere) ───────────────────────
+comtypes;   sys_platform == "win32"
+pycaw;      sys_platform == "win32"
+pywin32;    sys_platform == "win32"
+wmi;        sys_platform == "win32"

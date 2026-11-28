@@ -1,0 +1,39 @@
+# E.D.I.T.H 2.0 — optional extras.
+#
+# Everything here is imported inside a try/except at the point of use, so an
+# uninstalled extra disables exactly the feature that needs it and never stops
+# the app starting. Install the whole file only if you want every bundled
+# plugin to work out of the box; otherwise install just the line you need.
+
+# ── Video on the HUD ──────────────────────────────────────────────────────────
+# Unbounded on purpose: YouTube changes what it serves without notice and
+# yt-dlp answers with a release. Keep it current with `pip install -U yt-dlp`.
+yt-dlp
+
+# ── Plugins ───────────────────────────────────────────────────────────────────
+google-api-python-client     # gmail_control, calendar_control
+google-auth-oauthlib         # gmail_control, calendar_control
+tinytuya                     # home_assistant — Tuya / Smart Life bulbs
+paho-mqtt                    # printer_control
+openpyxl                     # excel_writer
+youtube-transcript-api       # youtube_video transcripts
+pygetwindow                  # game_updater, chat_takeover
+ddgs>=9,<10                  # web_search (successor to duckduckgo-search)
+
+# ── Documents and readouts ────────────────────────────────────────────────────
+pdfplumber                   # file_processor — PDF text and tables
+PyPDF2                       # file_processor — PDF fallback
+python-docx                  # file_processor — .docx
+pynvml                       # system_monitor GPU meter
+
+# ── Windows-only plugin support ───────────────────────────────────────────────
+win10toast; sys_platform == "win32"
+pywinauto;  sys_platform == "win32"
+
+# ── Heavy extras, deliberately not installed by default ──────────────────────
+#   pip install pandas       # file_processor: spreadsheet/CSV analysis
+#   pip install pydub        # file_processor: audio metadata (needs ffmpeg)
+#   pip install mediapipe    # pushup_counter
+#   pip install faster-whisper   # local hearing (one click from ENGINE & PROVIDERS)
+#   pip install piper-tts        # local speaking
+#   pip install openwakeword     # local wake word (one click from ⚙ → WAKE WORD)
