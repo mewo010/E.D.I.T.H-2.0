@@ -8,6 +8,7 @@
 | [../CHANGELOG.md](../CHANGELOG.md) | What changed, release by release |
 | [windows-installer.md](windows-installer.md) | What the Windows build bundles, and how EDITH-Setup.exe is put together |
 | [android-signing.md](android-signing.md) | Creating a keystore and the four signing secrets |
+| [implementation-report.md](implementation-report.md) | What this hardening pass delivered, verified, and did not |
 
 ## Keeping docs current
 
