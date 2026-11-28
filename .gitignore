@@ -12,8 +12,17 @@ config/whatsapp_web/          # a LINKED WhatsApp session — committing it hand
 **/token*.json                # Google OAuth tokens (Gmail / Calendar plugins)
 **/client_secret*.json        # Google OAuth client secrets
 *credentials*.json
+*.jks                        # Android signing keystore — losing it is worse than leaking it
+*.keystore
+android/key.properties
 .env
 .env.*
+
+# ── Flutter / Android build output ────────────────────────────────────────────
+mobile/build/
+mobile/.dart_tool/
+mobile/dist/
+mobile/android/.gradle/
 
 # ── Personal data the assistant accumulates about you ─────────────────────────
 memory/long_term.json

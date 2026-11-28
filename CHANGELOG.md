@@ -29,6 +29,11 @@ All notable changes to E.D.I.T.H 2.0. The project previously used release names
 - Rotating file logging (5 MB × 5) and an **EXPORT DIAGNOSTICS** button that
   zips logs and a redacted config.
 - `CHANGELOG.md`.
+- CI for Ubuntu, Windows and macOS on Python 3.11-3.13 (ruff, mypy, pytest,
+  secret scan), a Windows PyInstaller + Inno Setup build producing
+  `EDITH-Setup.exe` and a portable zip, an Android workflow that signs when the
+  keystore secrets exist and falls back to a debug APK otherwise, a tag-driven
+  release with SHA256 checksums, CodeQL and Dependabot.
 
 ### Fixed
 

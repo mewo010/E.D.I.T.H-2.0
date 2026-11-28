@@ -6,6 +6,8 @@
 | [../SECURITY.md](../SECURITY.md) | Threat model, dashboard guarantees, what is out of scope |
 | [../AGENTS.md](../AGENTS.md) | Rules for coding agents and contributors (threading, tools, plugins) |
 | [../CHANGELOG.md](../CHANGELOG.md) | What changed, release by release |
+| [windows-installer.md](windows-installer.md) | What the Windows build bundles, and how EDITH-Setup.exe is put together |
+| [android-signing.md](android-signing.md) | Creating a keystore and the four signing secrets |
 
 ## Keeping docs current
 

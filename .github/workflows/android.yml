@@ -1,0 +1,93 @@
+name: Android
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "mobile/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: check
+        shell: bash
+        run: |
+          if [ -f mobile/pubspec.yaml ]; then echo "present=true" >> "$GITHUB_OUTPUT";
+          else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: No mobile app yet
+        if: steps.check.outputs.present == 'false'
+        run: echo "mobile/pubspec.yaml not found - nothing to build."
+
+      - uses: actions/setup-java@v4
+        if: steps.check.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        if: steps.check.outputs.present == 'true'
+        with:
+          channel: stable
+          cache: true
+
+      - name: Dependencies
+        if: steps.check.outputs.present == 'true'
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Decode signing keystore (only when all secrets are present)
+        if: steps.check.outputs.present == 'true'
+        working-directory: mobile
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/edith-release.jks
+            printf 'storeFile=edith-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets - building a debug-signed APK so the job never fails."
+            echo "SIGNED=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build (release when signed, debug otherwise)
+        if: steps.check.outputs.present == 'true'
+        working-directory: mobile
+        shell: bash
+        run: |
+          if [ "$SIGNED" = "true" ]; then
+            flutter build apk --release
+            flutter build appbundle --release
+            mkdir -p dist
+            cp build/app/outputs/flutter-apk/app-release.apk dist/EDITH.apk
+            cp build/app/outputs/bundle/release/app-release.aab dist/EDITH.aab
+          else
+            flutter build apk --debug
+            mkdir -p dist
+            cp build/app/outputs/flutter-apk/app-debug.apk dist/EDITH-debug.apk
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.present == 'true'
+        with:
+          name: android
+          path: mobile/dist/*
+          if-no-files-found: error
+          retention-days: 14
