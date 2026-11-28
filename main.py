@@ -3050,6 +3050,15 @@ def _exit_process(code: int = 0) -> None:
 
 
 def main():
+    # A rotating log file exists even under pythonw.exe / PyInstaller, where
+    # there is no console to print to. Called before anything else so the first
+    # line of the app is already recorded.
+    try:
+        from core.diagnostics import setup_logging
+        setup_logging()
+    except Exception as _e:
+        print(f"[Logging] file logging unavailable: {_e}")
+
     ui = JarvisUI("face.png")
     holder: dict = {}
 

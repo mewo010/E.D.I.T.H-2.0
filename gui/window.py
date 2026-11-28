@@ -1655,6 +1655,7 @@ class MainWindow(QMainWindow):
         # "&&": a single & in a button label is Qt's shortcut marker, and it
         # was being drawn as an underscore — "ENGINE _PROVIDERS".
         _btn("🔌  ENGINE && PROVIDERS", self._open_providers)
+        _btn("🗜  EXPORT DIAGNOSTICS", self._export_diagnostics)
 
         w.adjustSize()
         return w
@@ -2819,6 +2820,21 @@ class MainWindow(QMainWindow):
         ov.show()
         ov.raise_()
         self._plugin_manager_overlay = ov   # keep a reference so it isn't GC'd
+
+    def _export_diagnostics(self):
+        """Zip logs and a redacted config for a bug report (Qt thread only)."""
+        from core.diagnostics import export_diagnostics
+
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export diagnostics", str(Path.home() / "edith-diagnostics.zip"),
+            "Zip archive (*.zip)")
+        if not path:
+            return
+        try:
+            out = export_diagnostics(path)
+            self._log_sig.emit(f"SYS: Diagnostics written to {out}")
+        except Exception as e:
+            self._log_sig.emit(f"SYS: Could not export diagnostics — {e}")
 
     def _open_plugin_settings(self):
         sections = self.get_plugin_settings() if self.get_plugin_settings else []
