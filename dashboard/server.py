@@ -16,6 +16,7 @@ import re
 import secrets
 import socket
 import string
+import sys
 import threading
 import time
 from pathlib import Path
@@ -751,6 +752,20 @@ class DashboardServer:
         self._bind_error: str = ""
         self._login_html                  = _read("login.html")
         self._app_html                    = _read("app.html")
+
+        # Versioned API beside the original routes. It shares this server's
+        # pairing key, TLS material, throttle rules and uploads directory.
+        from dashboard.api_v1 import ApiV1
+
+        self.api = ApiV1(
+            screen_png=self._capture_screen,
+            run_action=self._run_quick_action,
+            confirm=self._confirm_from_phone,
+            audio_in=self._phone_audio_in,
+            chat_sink=self._chat_sink,
+            uploads_dir=self._uploads_dir,
+        )
+        self.refresh_pairing_info()
         self.app                          = self._build_app()
 
     # ── one-time key management ───────────────────────────────────────────
@@ -760,7 +775,145 @@ class DashboardServer:
         self._pending_keys = {k: v for k, v in self._pending_keys.items() if v > now}
         key = ''.join(secrets.choice(_KEY_CHARS) for _ in range(8))
         self._pending_keys[key] = now + expiry_secs
+        # The same one-time code pairs the mobile app, so it must expire with it.
+        if hasattr(self, "api"):
+            self.api.register_code(key, ttl=expiry_secs, session_key=key)
         return key
+
+    # ── versioned API helpers ────────────────────────────────────────────
+
+    def refresh_pairing_info(self) -> None:
+        """Publish what the phone needs to reach and verify this server."""
+        from dashboard.api_v1 import cert_fingerprint
+
+        use_ssl = self._ssl_enabled()
+        self.api.host = self._ip
+        self.api.port = SECURE_PORT if use_ssl else PORT
+        self.api.tls = use_ssl
+        self.api.fingerprint = (cert_fingerprint(_paths.certs_dir() / "jarvis.crt")
+                                if use_ssl else "")
+
+    def get_pairing_payload(self, code: str) -> dict:
+        """Host, port, certificate fingerprint and code — the whole QR payload."""
+        self.refresh_pairing_info()
+        return self.api.pairing_payload(code)
+
+    def get_pairing_uri(self, code: str) -> str:
+        """A compact URI for the mobile app's QR code.
+
+        The web dashboard's own /auto-login URL is still returned separately and
+        still works; this one exists so a phone can pin the certificate it will
+        meet instead of clicking through a self-signed warning.
+        """
+        from urllib.parse import urlencode
+
+        payload = self.get_pairing_payload(code)
+        query = urlencode({
+            "host": payload["host"],
+            "port": payload["port"],
+            "tls": "1" if payload["tls"] else "0",
+            "fp": payload["fingerprint"],
+            "code": payload["code"],
+        })
+        return f"edith://pair?{query}"
+
+    def revoke_all_devices(self) -> int:
+        """Forget every paired mobile device. The web dashboard's own
+        revoke-devices route is separate and still works."""
+        try:
+            return int(self.api.revoke_all())
+        except Exception:
+            return 0
+
+    def _capture_screen(self) -> bytes:
+        from actions.screen_processor import _capture_screen
+        data, _mime = _capture_screen()
+        return data
+
+    def _chat_sink(self, text: str) -> bool | None:
+        try:
+            self._command_queue.put_nowait(text)
+        except Exception:
+            return False
+        if self._wake_callback:
+            self._wake_callback()
+        return True
+
+    def _phone_audio_in(self, data: bytes) -> None:
+        try:
+            self._phone_audio_queue.put_nowait({"data": data, "mime_type": "audio/pcm"})
+        except Exception:
+            pass  # a full queue drops a frame rather than blocking the socket
+
+    def _confirm_from_phone(self, confirm_id: str, accepted: bool) -> bool:
+        from core import confirm as confirm_gate
+        return bool(confirm_gate.resolve_id(confirm_id, accepted))
+
+    def _run_quick_action(self, name: str, args: dict) -> str:
+        """The quick-action grid. Each branch is a fixed, named operation."""
+        import uuid as _uuid
+
+        if name in ("volume_up", "volume_down", "volume_mute"):
+            from actions import computer_settings as cs
+            if name == "volume_up":
+                cs.volume_up(int(args.get("step") or 10))
+            elif name == "volume_down":
+                cs.volume_down(int(args.get("step") or 10))
+            else:
+                cs.volume_toggle_mute()
+            return "Volume updated."
+
+        if name in ("media_play_pause", "media_next", "media_previous"):
+            import pyautogui
+            pyautogui.press({"media_play_pause": "playpause",
+                             "media_next": "nexttrack",
+                             "media_previous": "prevtrack"}[name])
+            return "Media control sent."
+
+        if name == "lock":
+            if sys.platform == "win32":
+                import ctypes
+                ctypes.windll.user32.LockWorkStation()
+            elif sys.platform == "darwin":
+                import subprocess
+                subprocess.run(["osascript", "-e",
+                                'tell application "System Events" to keystroke "q" '
+                                'using {control down, command down}'], check=False)
+            else:
+                import subprocess
+                subprocess.run(["loginctl", "lock-session"], check=False)
+            return "Workstation locked."
+
+        if name == "open_app":
+            from actions.open_app import open_app
+            app_name = str(args.get("app") or args.get("name") or "").strip()
+            if not app_name:
+                return "No application named."
+            return str(open_app({"app_name": app_name}))
+
+        if name == "wol_info":
+            import uuid
+            mac = ":".join(f"{(uuid.getnode() >> i) & 0xFF:02X}"
+                           for i in range(40, -1, -8))
+            return (f"Wake-on-LAN: MAC {mac}. Enable it in the PC's BIOS and network "
+                    "adapter, then send the magic packet from another device on the LAN.")
+
+        raise ValueError(f"unknown action '{name}'")
+
+    @staticmethod
+    def _phone_event(msg: dict) -> dict:
+        """Translate the web dashboard's message shapes for the v1 stream."""
+        kind = msg.get("type")
+        if kind == "status":
+            state = str(msg.get("state") or "")
+            mapped = {"active": "listening", "listening": "listening",
+                      "thinking": "thinking", "speaking": "speaking",
+                      "sleeping": "idle"}.get(state, state)
+            return {"type": "status", "state": mapped}
+        if kind == "log":
+            role = "assistant" if msg.get("speaker") in ("jarvis", "assistant") else "user"
+            return {"type": "message", "role": role, "text": msg.get("text") or ""}
+        return dict(msg)
 
     @staticmethod
     def _ssl_enabled() -> bool:
@@ -842,6 +995,8 @@ class DashboardServer:
     # ── broadcast ────────────────────────────────────────────────────────
 
     async def broadcast(self, msg: dict) -> None:
+        if hasattr(self, "api"):
+            self.api.publish(self._phone_event(msg))
         self._history.append(msg)
         if len(self._history) > 300:
             self._history = self._history[-300:]
@@ -1200,6 +1355,10 @@ class DashboardServer:
             finally:
                 self._clients.discard(websocket)
 
+        # The versioned API is added after every original route, so it can only
+        # add paths and can never shadow the working web dashboard.
+        from dashboard.api_v1 import attach as _attach_api
+        _attach_api(app, self.api)
         return app
 
     # ── serve ─────────────────────────────────────────────────────────────
@@ -1326,4 +1485,17 @@ class DashboardServer:
 
         print(f"[Dashboard] {self.get_url()}")
         print("[Dashboard] Press 'Remote Control' in JARVIS UI to get the QR code.")
+
+        # mDNS so the phone can find this PC without typing an address. Best
+        # effort: another mDNS daemon may own 5353, and pairing by QR still works.
+        try:
+            from dashboard.discovery import Advertiser
+            Advertiser(
+                port=self.api.port,
+                txt={"api": "/api/v1", "tls": "1" if use_ssl else "0",
+                     "fp": self.api.fingerprint, "name": "EDITH"},
+            ).start()
+        except Exception as exc:
+            print(f"[Discovery] mDNS advertising disabled: {exc}")
+
         await uvicorn.Server(cfg).serve()

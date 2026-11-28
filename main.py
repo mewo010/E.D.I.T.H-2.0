@@ -648,6 +648,7 @@ class JarvisLive:
         self.ui.ptt_hold          = self._on_ptt
         self.ui.on_text_command   = self._on_text_command
         self.ui.on_remote_clicked = self._make_remote_key
+        self.ui.on_revoke_devices = self._revoke_phone_devices
         self.ui.on_interrupt      = self.interrupt
         self.ui.on_voice_change   = self._on_voice_change     # voice picker → rebuild session
         self.ui.on_audio_device_change = self._on_audio_device_change
@@ -1214,10 +1215,23 @@ class JarvisLive:
         key    = self._dashboard.new_key()
         url    = self._dashboard.get_url()
         manual = self._dashboard.get_manual_url()
+        # The mobile app's QR carries host, port, certificate fingerprint and
+        # code — everything needed to pair without trusting the discovery reply.
+        pair_uri = ""
+        try:
+            pair_uri = self._dashboard.get_pairing_uri(key)
+        except Exception as e:
+            print(f"[Dashboard] pairing URI unavailable: {e}")
         # The bind error travels with the URL because the UI has no reference to
         # this object — it only ever sees what this callback returns.
         return (url, key, f"{url}/auto-login?key={key}", manual,
-                getattr(self._dashboard, "_bind_error", "") or "")
+                getattr(self._dashboard, "_bind_error", "") or "", pair_uri)
+
+    def _revoke_phone_devices(self) -> int:
+        """Forget every paired phone and end every live phone session."""
+        if self._dashboard is None:
+            return 0
+        return int(self._dashboard.revoke_all_devices())
 
     def _on_text_command(self, text: str):
         if not self._loop or not self.session:
@@ -1992,7 +2006,20 @@ class JarvisLive:
                             _audio_data = response.data
                             _SLICE = 2400
                             for _i in range(0, len(_audio_data), _SLICE):
-                                self.audio_in_queue.put_nowait(_audio_data[_i : _i + _SLICE])
+                                _chunk = _audio_data[_i : _i + _SLICE]
+                                self.audio_in_queue.put_nowait(_chunk)
+                                # Mirror the assistant's voice to paired phones. The
+                                # chunks are already 24 kHz 16-bit mono PCM.
+                                if self._dashboard:
+                                    import base64 as _b64
+                                    try:
+                                        self._dashboard.api.publish({
+                                            "type": "audio_out",
+                                            "mime": "audio/pcm;rate=24000",
+                                            "data": _b64.b64encode(_chunk).decode("ascii"),
+                                        }, "assistant")
+                                    except Exception:
+                                        pass
 
                     if response.server_content:
                         sc = response.server_content
@@ -2510,6 +2537,33 @@ class JarvisLive:
             except Exception as e:
                 print(f"[Proactive] ⚠️ {e}")
 
+    def _wire_phone_api(self) -> None:
+        """Give the versioned API read-only views of the live engines and the
+        confirmation gate. Everything it can DO is already a fixed action."""
+        api = getattr(self._dashboard, "api", None)
+        if api is None:
+            return
+
+        def _tasks() -> list:
+            try:
+                from core.tasks import desktop as _tasks_desktop
+                engine = _tasks_desktop.engine()
+                return engine.list(limit=20) if engine else []
+            except Exception:
+                return []
+
+        def _routines() -> list:
+            try:
+                return self._routines.list() if self._routines else []
+            except Exception:
+                return []
+
+        api._list_tasks = _tasks
+        api._list_routines = _routines
+        api._list_reminders = lambda: [r for r in _routines() if r.get("kind") == "say"]
+        api.confirm_snapshot = confirm_gate.pending_info
+        confirm_gate.bind_remote(api.on_confirmation)
+
     # ── Phone audio relay ────────────────────────────────────────────────────────
 
     async def _relay_phone_audio(self) -> None:
@@ -2722,6 +2776,7 @@ class JarvisLive:
             from dashboard.server import DashboardServer
             self._dashboard = DashboardServer()
             self._dashboard.set_connect_callback(self._on_phone_connected)
+            self._wire_phone_api()
             self._keep_task(asyncio.create_task(self._dashboard.serve()))
             # Runs for the whole lifetime, not just inside an active session
             self._keep_task(asyncio.create_task(self._process_dashboard_commands()))

@@ -136,6 +136,14 @@ class JarvisUI:
         self._win.on_remote_clicked = cb
 
     @property
+    def on_revoke_devices(self):
+        return self._win.on_revoke_devices
+
+    @on_revoke_devices.setter
+    def on_revoke_devices(self, cb):
+        self._win.on_revoke_devices = cb
+
+    @property
     def on_interrupt(self):
         return self._win.on_interrupt
 

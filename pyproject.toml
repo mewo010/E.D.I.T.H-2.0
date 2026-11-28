@@ -21,6 +21,8 @@ ignore = ["E501"]
 "tests/*" = ["B011"]
 "core/_smoke_harness.py" = ["E402", "B023"]
 "dashboard/server.py" = ["B008"]
+# FastAPI's File(...) in a signature IS the framework's dependency idiom.
+"dashboard/api_v1.py" = ["B008"]
 
 [tool.mypy]
 python_version = "3.11"

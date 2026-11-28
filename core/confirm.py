@@ -37,7 +37,8 @@ from __future__ import annotations
 
 import threading
 import time
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 # A pending confirmation is abandoned after this long. Chosen to outlast a
@@ -53,6 +54,9 @@ class _Pending:
     detail:  str
     run:     Callable[[], str]
     at:      float
+    # A stable id so a phone approval names ONE banner. Without it, an approval
+    # that arrives after the banner expired could confirm whatever replaced it.
+    id:      str = field(default_factory=lambda: uuid.uuid4().hex[:12])
 
 
 _pending: Optional[_Pending] = None
@@ -63,12 +67,42 @@ _lock = threading.Lock()
 _show_cb: Optional[Callable[[str, str], None]] = None
 _hide_cb: Optional[Callable[[], None]] = None
 _log_cb:  Optional[Callable[[str], None]] = None
+# Optional second gate: the phone. Receives the pending dict, or None when it
+# clears. Bound by main.py when the dashboard is running.
+_remote_cb: Optional[Callable[[Optional[dict]], None]] = None
 
 
 def bind(show, hide, log=None) -> None:
     """Wire this module to the HUD. Called once from main.py at startup."""
     global _show_cb, _hide_cb, _log_cb
     _show_cb, _hide_cb, _log_cb = show, hide, log
+
+
+def bind_remote(notify) -> None:
+    """Wire a second confirmation surface (the phone). `notify(info|None)`."""
+    global _remote_cb
+    _remote_cb = notify
+
+
+def _notify_remote(info: Optional[dict]) -> None:
+    if _remote_cb is None:
+        return
+    try:
+        _remote_cb(info)
+    except Exception:
+        pass
+
+
+def pending_info() -> Optional[dict]:
+    """The banner waiting right now, for a phone to display. Never raises."""
+    with _lock:
+        p = _pending
+        if p is None:
+            return None
+        if time.monotonic() - p.at > TIMEOUT_SECONDS:
+            return None
+        return {"id": p.id, "title": p.title, "detail": p.detail,
+                "expires_in": max(0.0, TIMEOUT_SECONDS - (time.monotonic() - p.at))}
 
 
 def _log(msg: str) -> None:
@@ -96,6 +130,10 @@ def request(key: str, title: str, detail: str, run: Callable[[], str]) -> str:
     with _lock:
         _pending = _Pending(key=key, title=title, detail=detail,
                             run=run, at=time.monotonic())
+        info = {"id": _pending.id, "title": title, "detail": detail,
+                "expires_in": TIMEOUT_SECONDS}
+
+    _notify_remote(info)
 
     try:
         _show_cb(title, detail)
@@ -128,6 +166,7 @@ def resolve(accepted: bool) -> None:
             _hide_cb()
         except Exception:
             pass
+    _notify_remote(None)
 
     if p is None:
         return
@@ -149,6 +188,21 @@ def resolve(accepted: bool) -> None:
 
     threading.Thread(target=_worker, daemon=True,
                      name=f"confirm-{p.key}").start()
+
+
+def resolve_id(confirm_id: str, accepted: bool) -> bool:
+    """Resolve the pending banner only if `confirm_id` names it.
+
+    Returns False for an expired or superseded confirmation, which is what lets
+    the phone show "that request expired" instead of silently succeeding.
+    """
+    global _pending
+    with _lock:
+        p = _pending
+        if p is None or str(confirm_id) != p.id:
+            return False
+    resolve(accepted)
+    return True
 
 
 def pending_title() -> str:

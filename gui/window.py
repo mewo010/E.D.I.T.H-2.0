@@ -144,6 +144,7 @@ class MainWindow(QMainWindow):
 
         self.on_text_command   = None
         self.on_remote_clicked = None   # callable: () -> (url, key) | None
+        self.on_revoke_devices = None   # callable: () -> int | None
         self.on_interrupt      = None   # callable: () -> None — stop JARVIS mid-speech
         self.on_voice_change   = None   # callable: () -> None — rebuild session with new voice
         self.on_audio_device_change = None  # callable: () -> None — reopen audio streams
@@ -1640,6 +1641,7 @@ class MainWindow(QMainWindow):
             return b
 
         _btn("◉  REMOTE CONTROL", self._open_remote, self._BTN_PRI)
+        _btn("⛔  DISCONNECT ALL DEVICES", self._disconnect_all_devices)
         _btn("⊞  CREATE DESKTOP SHORTCUT", self._create_desktop_shortcut)
         self._autostart_btn = _btn("◉  AUTO-START: OFF", self._toggle_autostart)
         _btn("⚙  CUSTOMISE ASSISTANT", self._open_customize)
@@ -2307,6 +2309,18 @@ class MainWindow(QMainWindow):
         if self._remote_overlay and self._remote_overlay.isVisible():
             self._remote_overlay.mark_connected()
 
+    def _disconnect_all_devices(self):
+        """Forget every paired phone and end their live sessions (Qt thread)."""
+        if not self.on_revoke_devices:
+            self._log_sig.emit("SYS: Dashboard not running — nothing to disconnect.")
+            return
+        try:
+            count = self.on_revoke_devices()
+        except Exception as e:
+            self._log_sig.emit(f"SYS: Could not disconnect devices — {e}")
+            return
+        self._log_sig.emit(f"SYS: Disconnected every paired device ({count or 0}).")
+
     def _open_remote(self):
         if not self.on_remote_clicked:
             self._log.append_log("SYS: Dashboard not running — remote unavailable.")
@@ -2320,13 +2334,14 @@ class MainWindow(QMainWindow):
         auto   = result[2] if len(result) >= 3 else ""
         manual = result[3] if len(result) >= 4 else url
         berr   = result[4] if len(result) >= 5 else ""
+        pair_uri = result[5] if len(result) >= 6 else ""
         if self._remote_overlay:
             self._remote_overlay._do_close()
         cw  = self.centralWidget()
         ow, oh = RemoteKeyOverlay._OW, RemoteKeyOverlay._OH
         ov  = RemoteKeyOverlay(url, key, auto_login_url=auto, manual_url=manual,
                                expiry_secs=600, parent=cw,
-                               bind_error=berr)
+                               bind_error=berr, pair_uri=pair_uri)
         ov.set_new_key_callback(self.on_remote_clicked)
         ov.setGeometry(
             (cw.width()  - ow) // 2,

@@ -1649,7 +1649,7 @@ class RemoteKeyOverlay(QWidget):
 
     def __init__(self, url: str, key: str, auto_login_url: str = "",
                  manual_url: str = "", expiry_secs: int = 600, parent=None,
-                 bind_error: str = ""):
+                 bind_error: str = "", pair_uri: str = ""):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
@@ -1663,6 +1663,10 @@ class RemoteKeyOverlay(QWidget):
         self._on_new_key      = None
         self._auto_login_url  = auto_login_url
         self._manual_url      = manual_url or url
+        # The mobile app's QR: host, port, certificate fingerprint, code.
+        # When present it is what the QR encodes; the web URL is still shown
+        # underneath for a browser on the same network.
+        self._pair_uri        = pair_uri
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 16, 24, 16)
@@ -1696,7 +1700,7 @@ class RemoteKeyOverlay(QWidget):
         qr_row.addStretch()
         lay.addLayout(qr_row)
 
-        self._update_qr(auto_login_url)
+        self._update_qr(pair_uri or auto_login_url)
 
         lay.addWidget(_lbl("Scan with phone camera to connect instantly", 8, color=C.TEXT_DIM))
 
@@ -1881,7 +1885,8 @@ class RemoteKeyOverlay(QWidget):
                 self._url_lbl.setText(self._manual_url)
                 self._key_lbl.setText(key)
                 self._auto_login_url = auto
-                self._update_qr(auto or url)
+                self._pair_uri = result[5] if len(result) >= 6 else ""
+                self._update_qr(self._pair_uri or auto or url)
                 self._expiry = time.time() + 600
                 self._key_lbl.setStyleSheet(f"""
                     color: {C.ACC};
