@@ -14,41 +14,40 @@ on:
 permissions:
   contents: read
 
+env:
+  # Pinned so a Flutter release cannot change analyzer lints or build output
+  # under an unchanged commit. Bump deliberately, with the app's pubspec.
+  FLUTTER_VERSION: "3.50.1"
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - id: check
-        shell: bash
-        run: |
-          if [ -f mobile/pubspec.yaml ]; then echo "present=true" >> "$GITHUB_OUTPUT";
-          else echo "present=false" >> "$GITHUB_OUTPUT"; fi
-
-      - name: No mobile app yet
-        if: steps.check.outputs.present == 'false'
-        run: echo "mobile/pubspec.yaml not found - nothing to build."
-
       - uses: actions/setup-java@v4
-        if: steps.check.outputs.present == 'true'
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: subosito/flutter-action@v2
-        if: steps.check.outputs.present == 'true'
         with:
-          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Dependencies
-        if: steps.check.outputs.present == 'true'
         working-directory: mobile
         run: flutter pub get
 
+      - name: Analyze
+        working-directory: mobile
+        run: flutter analyze --no-pub
+
+      - name: Tests
+        working-directory: mobile
+        run: flutter test --no-pub --reporter expanded
+
       - name: Decode signing keystore (only when all secrets are present)
-        if: steps.check.outputs.present == 'true'
         working-directory: mobile
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -63,15 +62,15 @@ jobs:
               "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
             echo "SIGNED=true" >> "$GITHUB_ENV"
           else
-            echo "No signing secrets - building a debug-signed APK so the job never fails."
+            echo "No signing secrets - building debug-signed APK and AAB."
             echo "SIGNED=false" >> "$GITHUB_ENV"
           fi
 
-      - name: Build (release when signed, debug otherwise)
-        if: steps.check.outputs.present == 'true'
+      - name: Build APK and AAB
         working-directory: mobile
         shell: bash
         run: |
+          set -euo pipefail
           if [ "$SIGNED" = "true" ]; then
             flutter build apk --release
             flutter build appbundle --release
@@ -80,12 +79,13 @@ jobs:
             cp build/app/outputs/bundle/release/app-release.aab dist/EDITH.aab
           else
             flutter build apk --debug
+            flutter build appbundle --debug
             mkdir -p dist
             cp build/app/outputs/flutter-apk/app-debug.apk dist/EDITH-debug.apk
+            cp build/app/outputs/bundle/debug/app-debug.aab dist/EDITH-debug.aab
           fi
 
       - uses: actions/upload-artifact@v4
-        if: steps.check.outputs.present == 'true'
         with:
           name: android
           path: mobile/dist/*
