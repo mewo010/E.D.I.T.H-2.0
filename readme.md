@@ -1,4 +1,4 @@
-# ⚙️ MARK LVII (57)
+# ⚙️ E.D.I.T.H 2.0
 ### The Ultimate Cross-Platform Personal AI Assistant — By FatihMakes
 
 > 📺 **[Watch the full setup video on YouTube](https://www.youtube.com/@FatihMakes)**
