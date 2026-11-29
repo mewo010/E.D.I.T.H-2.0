@@ -1,0 +1,10 @@
+{
+  "name": "E.D.I.T.H 2.0",
+  "description": "AI assistant HUD, background agent task engine, routines scheduler, and remote control dashboard powered by Gemini.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

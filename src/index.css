@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+:root {
+  --hud-bg: #00060a;
+  --hud-panel: #010d14;
+  --hud-panel2: #01131d;
+  --hud-border: #0d3347;
+  --hud-border-bright: #1a5c7a;
+  --hud-pri: #00d4ff;
+  --hud-text: #8ffcff;
+  --hud-dim: #3a8a9a;
+  --hud-white: #d8f8ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--hud-bg);
+  color: var(--hud-text);
+  font-family: 'Segoe UI', 'Bahnschrift', system-ui, -apple-system, sans-serif;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(1, 13, 20, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--hud-border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--hud-border-bright);
+}
