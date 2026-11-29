@@ -24,7 +24,7 @@ ddgs>=9,<10                  # web_search (successor to duckduckgo-search)
 pdfplumber                   # file_processor — PDF text and tables
 PyPDF2                       # file_processor — PDF fallback
 python-docx                  # file_processor — .docx
-pynvml                       # system_monitor GPU meter
+nvidia-ml-py>=12,<14         # system_monitor / HUD GPU meter (the pynvml module)
 
 # ── Windows-only plugin support ───────────────────────────────────────────────
 win10toast; sys_platform == "win32"
@@ -36,4 +36,4 @@ pywinauto;  sys_platform == "win32"
 #   pip install mediapipe    # pushup_counter
 #   pip install faster-whisper   # local hearing (one click from ENGINE & PROVIDERS)
 #   pip install piper-tts        # local speaking
-#   pip install openwakeword     # local wake word (one click from ⚙ → WAKE WORD)
+#   (local wake word is the pinned openwakeword/onnxruntime pair above)

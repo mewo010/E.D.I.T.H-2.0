@@ -149,9 +149,11 @@ class _SysMetrics:
             self.tmp = tmp
 
     def _get_gpu(self) -> float:
-        # pynvml — subprocess-free; initialise once and reuse the handle.
-        # Re-initialising NVML on every poll is slow, so cache it and stop
-        # retrying pynvml entirely once it proves unavailable here.
+        # NVML through nvidia-ml-py (the maintained distribution of the `pynvml`
+        # module; the old `pynvml` PyPI package is unmaintained and lags NVML).
+        # Subprocess-free; initialise once and reuse the handle. Re-initialising
+        # NVML on every poll is slow, so cache it and stop retrying once it
+        # proves unavailable here.
         if self._pynvml_ok is not False:
             try:
                 if self._pynvml_h is None:
