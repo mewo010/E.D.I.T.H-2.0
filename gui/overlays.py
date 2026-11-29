@@ -1645,7 +1645,7 @@ class RemoteKeyOverlay(QWidget):
 
     closed = pyqtSignal()
 
-    _OW, _OH = 400, 465
+    _OW, _OH = 400, 590
 
     def __init__(self, url: str, key: str, auto_login_url: str = "",
                  manual_url: str = "", expiry_secs: int = 600, parent=None,
@@ -1742,8 +1742,8 @@ class RemoteKeyOverlay(QWidget):
         sep2.setStyleSheet(f"color: {C.BORDER}; margin: 1px 0;")
         lay.addWidget(sep2)
 
-        lay.addWidget(_lbl("Or enter manually:", 7, color=C.TEXT_DIM,
-                           align=Qt.AlignmentFlag.AlignLeft))
+        lay.addWidget(_lbl("Browser address (Chrome on the phone, NOT the app):", 7,
+                           color=C.TEXT_DIM, align=Qt.AlignmentFlag.AlignLeft))
 
         self._url_lbl = QLabel(self._manual_url)
         self._url_lbl.setFont(hud_font(8))
@@ -1752,6 +1752,35 @@ class RemoteKeyOverlay(QWidget):
         self._url_lbl.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self._url_lbl)
+
+        # WHAT THE PHONE APP NEEDS IF THE QR CANNOT BE SCANNED.
+        #
+        # The app speaks HTTPS on its own port (not the browser redirect port
+        # shown above) and pins the certificate, so typing it by hand needs the
+        # fingerprint. The app asks for "the fingerprint from the PC screen" -
+        # this is that screen.
+        _host, _port, _fp = self._pair_details(pair_uri)
+        if _port:
+            lay.addWidget(_lbl("Phone app, if the QR cannot be scanned:", 7,
+                               color=C.TEXT_DIM,
+                               align=Qt.AlignmentFlag.AlignLeft))
+            _app = QLabel(f"Host  {_host}      Port  {_port}")
+            _app.setFont(hud_font(9, QFont.Weight.Bold))
+            _app.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+            _app.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            _app.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse)
+            lay.addWidget(_app)
+            if _fp:
+                _fpl = QLabel("Fingerprint:\n" + _fp)
+                _fpl.setFont(hud_font(7))
+                _fpl.setWordWrap(True)
+                _fpl.setStyleSheet(
+                    f"color: {C.PRI_DIM}; background: transparent;")
+                _fpl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                _fpl.setTextInteractionFlags(
+                    Qt.TextInteractionFlag.TextSelectableByMouse)
+                lay.addWidget(_fpl)
 
         self._key_lbl = QLabel(key)
         self._key_lbl.setFont(hud_font(28, QFont.Weight.Bold))
@@ -1806,6 +1835,17 @@ class RemoteKeyOverlay(QWidget):
         self._ctimer.timeout.connect(self._tick)
         self._ctimer.start(1000)
         self._tick()
+
+    @staticmethod
+    def _pair_details(pair_uri: str):
+        """(host, port, fingerprint) from the edith://pair URI, or empty."""
+        try:
+            from urllib.parse import urlparse, parse_qs
+            q = parse_qs(urlparse(pair_uri).query)
+            return (q.get("host", [""])[0], q.get("port", [""])[0],
+                    q.get("fp", [""])[0])
+        except Exception:
+            return "", "", ""
 
     def set_new_key_callback(self, fn) -> None:
         self._on_new_key = fn

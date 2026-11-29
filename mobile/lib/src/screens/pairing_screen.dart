@@ -76,9 +76,15 @@ class _PairingScreenState extends State<PairingScreen> {
       setState(() => _error = 'Enter the PC address and port.');
       return;
     }
+    if (_https && port == 8000) {
+      setState(() => _error =
+          'Port 8000 is only the browser redirect. The app uses the port '
+          'shown on the PC (normally 8001).');
+      return;
+    }
     final fingerprint = normalizeFingerprint(_fingerprint.text);
     if (_https && fingerprint.isEmpty) {
-      setState(() => _error = 'HTTPS needs the fingerprint from the PC screen.');
+      setState(() => _error = 'HTTPS needs the fingerprint shown under the QR code on the PC.');
       return;
     }
     await _pair(PairingInfo(

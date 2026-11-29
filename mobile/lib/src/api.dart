@@ -79,7 +79,16 @@ Future<Session> pairWithPc(PairingInfo info, String deviceName) async {
   } on SocketException {
     throw EdithApiException(
       0,
-      'Cannot reach ${endpoint.host}:${endpoint.port}. Are you on the same network?',
+      'Cannot reach ${endpoint.host}:${endpoint.port}. Check that the phone is '
+      'on the same Wi-Fi (not mobile data or a VPN) and that Windows Firewall '
+      'allows ports 8000 and 8001 on the PC.',
+    );
+  } on TlsException {
+    throw EdithApiException(
+      0,
+      'Reached ${endpoint.host}:${endpoint.port}, but the secure connection '
+      'failed. The app port is usually 8001 (8000 is only the browser '
+      'redirect), and the fingerprint must match the one on the PC screen.',
     );
   } finally {
     client.close();
