@@ -37,7 +37,8 @@ from pathlib import Path
 APP_NAME = "EDITH"
 
 #: Subfolders the app owns under the per-user data directory.
-_SUBDIRS = ("config", "config/certs", "memory", "logs", "uploads", "plugins")
+_SUBDIRS = ("config", "config/certs", "memory", "memory/tasks", "logs",
+            "uploads", "reports", "plugins")
 
 
 def app_root() -> Path:
@@ -101,6 +102,21 @@ def memory_dir() -> Path:
 
 def memory_file() -> Path:
     return memory_dir() / "long_term.json"
+
+
+def routines_file() -> Path:
+    """Scheduled routines, written by core/routines."""
+    return memory_dir() / "routines.json"
+
+
+def tasks_dir() -> Path:
+    """Background task checkpoints and reports."""
+    return memory_dir() / "tasks"
+
+
+def reports_dir() -> Path:
+    """Finished task reports shown in the content panel."""
+    return _sub("reports")
 
 
 def logs_dir() -> Path:

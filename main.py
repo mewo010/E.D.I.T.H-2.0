@@ -101,13 +101,19 @@ from core.wake_word            import (
 # again (wake-word mode only).
 WAKE_SLEEP_TIMEOUT = 120.0   # seconds (2 minutes)
 
+from core import paths as _paths
+
+
 def get_base_dir():
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent
+    """Bundled resources only; works frozen. See core/paths.py."""
+    return _paths.app_root()
+
 
 BASE_DIR        = get_base_dir()
-API_CONFIG_PATH = BASE_DIR / "config" / "api_keys.json"
+# The PER-USER config (%APPDATA%\EDITH on Windows), never the copy beside the
+# code. Reading the repository path here is what left a real run with no key in
+# an endless "Reconnecting in 3s" loop.
+API_CONFIG_PATH = _paths.config_file()
 PROMPT_PATH     = BASE_DIR / "core" / "prompt.txt"
 # The conversation's model. A NAME, not a decision: the ladder lives in
 # core/gemini.py and this is only whichever rung is currently in use, kept here

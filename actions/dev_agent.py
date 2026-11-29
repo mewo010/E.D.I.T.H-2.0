@@ -1150,7 +1150,7 @@ def _syntax_error(rel: str, text: str) -> str:
     return ""
 
 
-_BRIEF_DIR = BASE_DIR / "config" / "project_briefs"
+_BRIEF_DIR = _paths.config_dir() / "project_briefs"
 
 
 def _project_brief(folder: Path, context: str, stack: dict, player=None) -> str:

@@ -36,8 +36,10 @@ def get_base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+from core import paths as _paths
+
 BASE_DIR    = get_base_dir()
-CONFIG_PATH = BASE_DIR / "config" / "api_keys.json"
+CONFIG_PATH = _paths.config_file()
 
 _DEFAULTS = {
     "llm_url":      "http://localhost:11434",

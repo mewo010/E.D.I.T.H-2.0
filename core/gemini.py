@@ -78,7 +78,10 @@ if getattr(sys, "frozen", False):
 else:
     _BASE = Path(__file__).resolve().parent.parent
 
-_KEY_FILE = _BASE / "config" / "api_keys.json"
+from core import paths as _paths
+
+# Per-user config (%APPDATA%\EDITH on Windows), never beside the code.
+_KEY_FILE = _paths.config_file()
 
 # Ladders, tried left to right. Change a model HERE and the whole app follows.
 FAST = "fast"      # short classification, extraction, one-line decisions

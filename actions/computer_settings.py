@@ -35,14 +35,9 @@ else:
     _WIN_HIDE: dict = {}
 
 
-def _get_base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
-
 def _get_api_key() -> str:
-    path = _get_base_dir() / "config" / "api_keys.json"
-    with open(path, "r", encoding="utf-8") as f:
+    from core import paths as _paths
+    with open(_paths.config_file(), "r", encoding="utf-8") as f:
         return json.load(f)["gemini_api_key"]
 
 def _get_macos_wifi_interface() -> str:

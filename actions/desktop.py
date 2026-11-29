@@ -19,14 +19,9 @@ from core.undo import push_undo
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 
 
-def _get_base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
-
 def _get_api_key() -> str:
-    path = _get_base_dir() / "config" / "api_keys.json"
-    with open(path, "r", encoding="utf-8") as f:
+    from core import paths as _paths
+    with open(_paths.config_file(), "r", encoding="utf-8") as f:
         return json.load(f)["gemini_api_key"]
     
 def _get_desktop() -> Path:
@@ -142,7 +137,8 @@ def _keep_dir() -> Path:
         xdg = os.environ.get("XDG_PICTURES_DIR", "")
         if xdg and Path(xdg).is_dir():
             pictures = Path(xdg)
-    base = pictures if pictures.is_dir() else _get_base_dir() / "config"
+    from core import paths as _paths
+    base = pictures if pictures.is_dir() else _paths.config_dir()
     keep = base / "Jarvis Wallpapers"
     keep.mkdir(parents=True, exist_ok=True)
     return keep

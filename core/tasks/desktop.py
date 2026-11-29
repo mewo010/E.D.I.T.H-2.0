@@ -22,15 +22,19 @@ _player = None
 
 
 def tasks_dir() -> Path:
-    return _BASE / "memory" / "tasks"
+    from core import paths
+    return paths.tasks_dir()
 
 
 def reports_dir() -> Path:
-    return _BASE / "reports"
+    from core import paths
+    return paths.reports_dir()
 
 
 def agents_dir() -> Path:
-    return _BASE / "agents"
+    """Agent profiles are bundled, read-only resources."""
+    from core import paths
+    return paths.app_root() / "agents"
 
 
 def _max_parallel() -> int:
