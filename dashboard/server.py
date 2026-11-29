@@ -713,7 +713,9 @@ class _Throttle:
         """Seconds this address must wait, or 0."""
         now = time.time()
         with self._lock:
-            tries = [t for t in self._fails.get(who, []) if now - t < _LOGIN_WINDOW]
+            # Inclusive window boundary, the same >= reading of a deadline as
+            # everywhere else: an attempt exactly _LOGIN_WINDOW ago counts.
+            tries = [t for t in self._fails.get(who, []) if now - t <= _LOGIN_WINDOW]
             self._fails[who] = tries
             if len(tries) < _LOGIN_MAX_TRIES:
                 return 0.0
@@ -1021,7 +1023,9 @@ class DashboardServer:
             issued = self._tokens.get(tok)
             if issued is None:
                 return False
-            if time.time() - issued > _TOKEN_TTL_SECONDS:
+            # Expired AT the TTL, not a moment after it: at equal clock values a
+            # `>` test kept a dead token alive (Windows' clock is coarse).
+            if time.time() - issued >= _TOKEN_TTL_SECONDS:
                 self._tokens.pop(tok, None)
                 self._token_keys.pop(tok, None)
                 return False

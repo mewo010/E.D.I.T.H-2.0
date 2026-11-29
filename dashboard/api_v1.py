@@ -135,7 +135,7 @@ class _Throttle:
     def blocked_for(self, who: str) -> float:
         now = _now()
         with self._lock:
-            tries = [t for t in self._fails.get(who, []) if now - t < self.window]
+            tries = [t for t in self._fails.get(who, []) if now - t <= self.window]
             self._fails[who] = tries
             if len(tries) < self.max_tries:
                 return 0.0

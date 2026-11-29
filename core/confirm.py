@@ -99,7 +99,11 @@ def pending_info() -> Optional[dict]:
         p = _pending
         if p is None:
             return None
-        if time.monotonic() - p.at > TIMEOUT_SECONDS:
+        # `>=`, not `>`: the clock is not continuous. Windows resolves it to
+        # about 15 ms, so a zero-length deadline makes "now" EQUAL the deadline
+        # rather than greater than it, and the banner would report as live
+        # forever. Expired at exactly the deadline in every check below.
+        if time.monotonic() - p.at >= TIMEOUT_SECONDS:
             return None
         return {"id": p.id, "title": p.title, "detail": p.detail,
                 "expires_in": max(0.0, TIMEOUT_SECONDS - (time.monotonic() - p.at))}
@@ -171,7 +175,7 @@ def resolve(accepted: bool) -> None:
     if p is None:
         return
 
-    if time.monotonic() - p.at > TIMEOUT_SECONDS:
+    if time.monotonic() - p.at >= TIMEOUT_SECONDS:
         _log(f"SYS: Confirmation expired — {p.title}")
         return
 
@@ -210,6 +214,6 @@ def pending_title() -> str:
     with _lock:
         if _pending is None:
             return ""
-        if time.monotonic() - _pending.at > TIMEOUT_SECONDS:
+        if time.monotonic() - _pending.at >= TIMEOUT_SECONDS:
             return ""
         return _pending.title

@@ -59,7 +59,11 @@ def test_cancel_does_not_run_the_work():
 
 
 def test_expired_confirmation_reports_no_pending(monkeypatch):
-    monkeypatch.setattr(confirm, "TIMEOUT_SECONDS", 0.0)
+    # A negative timeout rather than 0.0: on Windows the clock resolves to
+    # ~15 ms, so `now` and the deadline are the SAME value at zero length and
+    # only `>=` (which core/confirm.py uses) can tell them apart. -1.0 puts the
+    # deadline unambiguously in the past on every platform.
+    monkeypatch.setattr(confirm, "TIMEOUT_SECONDS", -1.0)
     confirm.request("x", "X", "", run=lambda: "x")
     assert confirm.pending_info() is None
     assert confirm.resolve_id("whatever", True) is False
