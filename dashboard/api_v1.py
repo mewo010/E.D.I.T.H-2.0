@@ -420,6 +420,7 @@ class ApiV1:
 
     # ── pairing payload (host, port, fingerprint, code) ──────────────────────
     def pairing_payload(self, code: str) -> dict:
+        scheme = "https" if self.tls else "http"
         return {
             "v": API_VERSION,
             "host": self.host,
@@ -428,6 +429,10 @@ class ApiV1:
             "fingerprint": self.fingerprint,
             "code": code,
             "api": f"/api/{API_VERSION}",
+            # The full URL and the pinned fingerprint are what the QR code
+            # carries: the phone refuses plain HTTP, so the scheme is explicit
+            # rather than guessed from the port.
+            "url": f"{scheme}://{self.host}:{self.port}",
         }
 
 

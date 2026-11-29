@@ -811,6 +811,7 @@ class DashboardServer:
 
         payload = self.get_pairing_payload(code)
         query = urlencode({
+            "url": payload["url"],
             "host": payload["host"],
             "port": payload["port"],
             "tls": "1" if payload["tls"] else "0",
@@ -919,41 +920,36 @@ class DashboardServer:
 
     @staticmethod
     def _ssl_enabled() -> bool:
-        """Is HTTPS switched on? Off unless the user asked for it.
+        """Is HTTPS on? YES unless the user explicitly turned it off.
 
-        WHY THE DEFAULT IS PLAIN HTTP, AFTER A RELEASE THAT MADE TLS MANDATORY
-            The certificate has to be self-signed — there is no certificate
-            authority on earth that will vouch for 192.168.1.108 — and a phone
-            treats a self-signed certificate as an attack. Chrome shows a
-            full-page interstitial; a QR scanner that opens links in its own
-            in-app browser often shows nothing at all and offers no way to
-            proceed, because those views deliberately have no "Advanced" button.
+        WHY HTTPS IS THE DEFAULT
+            The Android app refuses plain HTTP, so a dashboard served over HTTP
+            is one the phone cannot pair with at all. HTTPS is the only mode
+            that works end to end.
 
-            So the practical result of requiring TLS was a dashboard nobody
-            could reach, which is not a more secure product than one they can.
-            The pairing key, the rate limit, the token expiry and the
-            revoke-all-devices fix are all unaffected and all still apply.
+            The certificate is self-signed because no certificate authority
+            will vouch for 192.168.1.108. The mobile app pins the fingerprint
+            from the QR code, so it never sees a browser warning; a browser asks
+            to trust the certificate once per device.
 
-            What IS lost over plain HTTP is the AES-GCM layer, because
-            `crypto.subtle` does not exist outside a secure context. The page
-            says so on its own badge rather than pretending, and commands then
-            travel the local network in clear — which is what this dashboard
-            did for every release before this one.
-
-            Turn it on with "dashboard_https": true in config/api_keys.json if
-            the network is one where that matters; the certificate is generated
-            automatically and you will have to accept it once per device.
+            Plain HTTP remains an explicit opt-in — "dashboard_https": false in
+            the config — for a network where accepting the certificate is
+            impossible. Without a secure context the page cannot use
+            `crypto.subtle`, so the AES-GCM layer is lost and commands travel in
+            clear; the page says so on its badge.
         """
         try:
             import json as _json
             with open(_paths.config_file(), "r",
                       encoding="utf-8") as f:
-                if not _json.load(f).get("dashboard_https"):
-                    return False
+                cfg = _json.load(f)
         except Exception:
+            cfg = {}
+        # Only an explicit False opts out; a missing setting means HTTPS.
+        if cfg.get("dashboard_https") is False:
             return False
-        certs = _paths.certs_dir()
-        return (certs / "jarvis.key").exists() and (certs / "jarvis.crt").exists()
+        # Generated on first run (or after the files were removed).
+        return _ensure_certs()
 
     def get_url(self) -> str:
         """The full URL the QR code carries — always with its scheme, so a
@@ -1415,17 +1411,9 @@ class DashboardServer:
         asyncio.get_running_loop().run_in_executor(
             None, report_network_access, PORT, SECURE_PORT)
 
-        # Only make a certificate if HTTPS was actually asked for. Generating
-        # one nobody uses just leaves a private key on disk.
-        try:
-            import json as _json
-            with open(_paths.config_file(), "r",
-                      encoding="utf-8") as f:
-                if _json.load(f).get("dashboard_https"):
-                    _ensure_certs()
-        except Exception:
-            pass
-
+        # HTTPS is the default, so the certificate is generated on first run
+        # (idempotent; _ssl_enabled does it). Nothing is generated when the
+        # user has explicitly opted out with "dashboard_https": false.
         use_ssl  = self._ssl_enabled()
         ssl_key  = _paths.certs_dir() / "jarvis.key"
         ssl_cert = _paths.certs_dir() / "jarvis.crt"
@@ -1446,11 +1434,12 @@ class DashboardServer:
         if use_ssl:
             asyncio.create_task(self._serve_redirector())
         else:
-            print("[Dashboard] Plain HTTP on your local network. Commands are "
-                  "not encrypted; the pairing key still gates access.")
-            print('[Dashboard] For HTTPS set "dashboard_https": true in '
-                  'config/api_keys.json (your phone will ask you to trust the '
-                  'certificate once).')
+            print("[Dashboard] Plain HTTP on your local network because "
+                  "\"dashboard_https\" is false in the config. Commands are "
+                  "not encrypted and the phone app will refuse this server; "
+                  "the pairing key still gates access.")
+            print('[Dashboard] Remove that setting (or set it to true) for the '
+                  'default HTTPS, and accept the certificate once per device.')
 
         cfg = uvicorn.Config(
             self.app, host="0.0.0.0",
