@@ -8,8 +8,8 @@ name: Release
 #     for you at the commit you ran it on)
 #
 # ci.yml stays as the pull-request check. Everything here is built from a tag,
-# tested first, and only published if BOTH the Windows and Android builds
-# succeeded.
+# tested first. The Windows files are always published; the Android files are
+# added when the Android build succeeded.
 on:
   push:
     tags: ["v*.*.*"]
@@ -227,6 +227,9 @@ jobs:
     name: Build Android
     needs: [version, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write        # only used to publish the error log to the ci-logs branch
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -242,6 +245,10 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Ensure the Android platform exists
         working-directory: mobile
@@ -286,22 +293,41 @@ jobs:
             echo "SIGNED=false" >> "$GITHUB_ENV"
           fi
 
-      - name: Build APK and AAB
+      # The APK is what a phone installs, so it is the required one. Its full
+      # output is kept in build.log so a failure can be reported below.
+      - name: Build APK
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build apk --release \
+            --build-name="$VERSION" --build-number="${{ github.run_number }}" \
+            2>&1 | tee build.log
+
+      # The AAB is only for the Play Store. If it fails the release still goes out.
+      - name: Build AAB (optional)
+        working-directory: mobile
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build appbundle --release \
+            --build-name="$VERSION" --build-number="${{ github.run_number }}" \
+            2>&1 | tee build-aab.log
+
+      - name: Collect the files
         working-directory: mobile
         shell: bash
         run: |
           set -euo pipefail
-          flutter build apk --release \
-            --build-name="$VERSION" --build-number="${{ github.run_number }}"
-          flutter build appbundle --release \
-            --build-name="$VERSION" --build-number="${{ github.run_number }}"
           mkdir -p dist
-          if [ "$SIGNED" = "true" ]; then
-            cp build/app/outputs/flutter-apk/app-release.apk "dist/EDITH-$VERSION.apk"
-            cp build/app/outputs/bundle/release/app-release.aab "dist/EDITH-$VERSION.aab"
+          suffix=""
+          if [ "$SIGNED" != "true" ]; then suffix="-debug"; fi
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/EDITH-$VERSION$suffix.apk"
+          if [ -f build/app/outputs/bundle/release/app-release.aab ]; then
+            cp build/app/outputs/bundle/release/app-release.aab "dist/EDITH-$VERSION$suffix.aab"
           else
-            cp build/app/outputs/flutter-apk/app-release.apk "dist/EDITH-$VERSION-debug.apk"
-            cp build/app/outputs/bundle/release/app-release.aab "dist/EDITH-$VERSION-debug.aab"
+            echo "::warning::The AAB was not built; the release will have the APK only."
           fi
           ls -l dist
 
@@ -312,19 +338,47 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Flutter logs
+      # On failure: print the real Gradle error where it can be read without
+      # logging in (annotations + run summary), and publish the tail of the log
+      # to the ci-logs branch:
+      #   https://raw.githubusercontent.com/<owner>/<repo>/ci-logs/logs/android-<run id>.txt
+      - name: Report the build error
         if: failure()
-        uses: actions/upload-artifact@v4.6.2
-        with:
-          name: android-build-logs
-          path: |
-            mobile/build/**/*.log
-          if-no-files-found: warn
+        working-directory: mobile
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          if [ ! -f build.log ]; then echo "No build.log: the failure happened before the APK build."; exit 0; fi
+          tr '\r' '\n' < build.log | grep -v '^\[[= ]*\]' > clean.log
+          awk '/What went wrong|FAILURE:|Execution failed|error:|^e: /{c=40} c>0{print; c--}' clean.log | head -n 80 > errors.txt
+          if [ ! -s errors.txt ]; then tail -n 60 clean.log > errors.txt; fi
+          { echo '### Android build error'; echo '```'; cat errors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          head -n 15 errors.txt | while IFS= read -r line; do
+            echo "::error::$(printf '%s' "$line" | cut -c1-300)"
+          done
+          tail -n 300 clean.log > "/tmp/android-${GITHUB_RUN_ID}.txt"
+          work="$(mktemp -d)"
+          cd "$work"
+          git init -q
+          git checkout -q -b ci-logs
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          mkdir logs
+          cp "/tmp/android-${GITHUB_RUN_ID}.txt" logs/
+          git add logs
+          git commit -q -m "Android build log, run ${GITHUB_RUN_ID}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs \
+            && echo "Log: https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/ci-logs/logs/android-${GITHUB_RUN_ID}.txt"
 
-  # ── publish, only when BOTH builds succeeded ──────────────────────────────
+  # ── publish: the Windows files always, the Android files when they built ──
   release:
     name: Publish GitHub Release
     needs: [version, build-windows, build-android]
+    # Windows is required. A failed Android build no longer blocks the exe;
+    # the release notes say what is missing.
+    if: ${{ always() && needs.version.result == 'success' && needs.build-windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write        # create the tag (workflow_dispatch) and the Release
@@ -334,7 +388,8 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: Verify every expected file is present
+      - name: Verify the files
+        id: verify
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
@@ -342,20 +397,19 @@ jobs:
           echo "Artifacts:"
           ls -l artifacts || true
           missing=0
-          require() {
-            if ! ls $1 >/dev/null 2>&1; then
-              echo "::error::missing release asset: $1"
-              missing=1
-            fi
-          }
-          require "artifacts/EDITH-Setup-$VERSION.exe"
-          require "artifacts/EDITH-Portable-$VERSION.zip"
-          require "artifacts/EDITH-$VERSION*.apk"
-          require "artifacts/EDITH-$VERSION*.aab"
-          if [ "$missing" -ne 0 ]; then
-            echo "::error::one or more release artifacts are missing; refusing to publish."
-            exit 1
+          for f in "artifacts/EDITH-Setup-$VERSION.exe" "artifacts/EDITH-Portable-$VERSION.zip"; do
+            if [ ! -f "$f" ]; then echo "::error::missing release asset: $f"; missing=1; fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          : > notes.md
+          if ! ls artifacts/EDITH-"$VERSION"*.apk >/dev/null 2>&1; then
+            echo "> **Android app not included in this release:** its build failed. See the failed run for the error." >> notes.md
+            echo "::warning::No APK in this release."
           fi
+          if ! ls artifacts/EDITH-"$VERSION"*.aab >/dev/null 2>&1; then
+            echo "> The Play Store bundle (.aab) is not included." >> notes.md
+          fi
+          cat notes.md
 
       - name: Checksums (SHA256)
         run: |
@@ -369,8 +423,9 @@ jobs:
         with:
           tag_name: v${{ needs.version.outputs.version }}
           name: E.D.I.T.H ${{ needs.version.outputs.version }}
+          body_path: notes.md
           generate_release_notes: true
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
           files: |
             artifacts/EDITH-Setup-*.exe
             artifacts/EDITH-Portable-*.zip

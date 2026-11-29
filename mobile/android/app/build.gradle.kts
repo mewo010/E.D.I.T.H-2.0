@@ -18,7 +18,9 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "app.edith.edith"
-    compileSdk = flutter.compileSdkVersion
+    // Several plugins (file_picker, mobile_scanner, notifications) ask for a
+    // newer compileSdk than Flutter's default; a higher one is always safe.
+    compileSdk = maxOf(flutter.compileSdkVersion, 36)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

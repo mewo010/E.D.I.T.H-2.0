@@ -1,5 +1,6 @@
 package app.edith.edith
 
-import io.flutter.embedding.android.FlutterActivity
+// local_auth (fingerprint / PIN lock) needs a FragmentActivity.
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterFragmentActivity()
