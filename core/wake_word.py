@@ -32,8 +32,49 @@ DEFAULT_THRESHOLD = 0.5
 SAMPLE_RATE = 16000
 
 
+# Cached once per process: is_ready() is called from the UI refresh path, and
+# importing openwakeword there re-ran its native initialisation on every frame.
+_IMPORT_CACHE: object = None        # the module, or None when unusable
+_IMPORT_TRIED = False
+_IMPORT_ERROR = ""
+_READY_CACHE: bool | None = None
+
+
+def _openwakeword():
+    """Import openwakeword once. Any exception disables the feature, loudly once.
+
+    Catching only ImportError was wrong: a package that is installed but cannot
+    load (a missing onnxruntime DLL, an ABI mismatch) raises whatever the native
+    layer raises, and that escaped into the UI refresh instead of simply leaving
+    the wake word switched off.
+    """
+    global _IMPORT_CACHE, _IMPORT_TRIED, _IMPORT_ERROR
+    if not _IMPORT_TRIED:
+        _IMPORT_TRIED = True
+        try:
+            import openwakeword as _oww
+            _IMPORT_CACHE = _oww
+        except Exception as e:          # noqa: BLE001 — see docstring
+            _IMPORT_CACHE = None
+            _IMPORT_ERROR = f"{type(e).__name__}: {e}"
+            print(f"[WakeWord] Wake word disabled — openwakeword could not be "
+                  f"loaded ({_IMPORT_ERROR}). Everything else keeps working; "
+                  f"use the WAKE NOW button instead.")
+    return _IMPORT_CACHE
+
+
+def invalidate() -> None:
+    """Forget the cached import/readiness — used after an install attempt."""
+    global _IMPORT_CACHE, _IMPORT_TRIED, _READY_CACHE
+    _IMPORT_CACHE = None
+    _IMPORT_TRIED = False
+    _READY_CACHE = None
+
+
 def is_installed() -> bool:
-    """True if the openwakeword package is importable (no model check)."""
+    """True if openwakeword can be imported (no model check)."""
+    if _IMPORT_TRIED:
+        return _IMPORT_CACHE is not None
     try:
         import importlib.util
         return importlib.util.find_spec("openwakeword") is not None
@@ -49,22 +90,25 @@ def is_ready() -> bool:
     with the detector's own Model when it's already running, which intermittently
     returned False and made the UI flicker to 'not downloaded'. Never raises.
     """
-    if not is_installed():
+    global _READY_CACHE
+    if _READY_CACHE is not None:
+        return _READY_CACHE
+    oww = _openwakeword()
+    if oww is None:
+        _READY_CACHE = False
         return False
     try:
-        import openwakeword
-        models_dir = Path(openwakeword.__file__).resolve().parent / "resources" / "models"
-        if not models_dir.is_dir():
-            return False
+        models_dir = Path(oww.__file__).resolve().parent / "resources" / "models"
         has_wake = (any(models_dir.glob(f"{WAKE_MODEL}*.onnx"))
                     or any(models_dir.glob(f"{WAKE_MODEL}*.tflite")))
         has_mel = (any(models_dir.glob("melspectrogram*.onnx"))
                    or any(models_dir.glob("melspectrogram*.tflite")))
         has_emb = (any(models_dir.glob("embedding_model*.onnx"))
                    or any(models_dir.glob("embedding_model*.tflite")))
-        return bool(has_wake and has_mel and has_emb)
+        _READY_CACHE = bool(models_dir.is_dir() and has_wake and has_mel and has_emb)
     except Exception:
-        return False
+        _READY_CACHE = False
+    return _READY_CACHE
 
 
 def install_and_download(logger: Callable[[str], None] = print,
@@ -98,6 +142,7 @@ def install_and_download(logger: Callable[[str], None] = print,
         except Exception as e:
             return False, f"model download failed: {e}"
 
+        invalidate()          # re-probe now that the files are on disk
         if not is_ready():
             return False, "installed, but the wake model could not be loaded."
         logger("Wake word: ready.")
@@ -129,6 +174,7 @@ class WakeWordDetector:
         self._model = None
         self._ready = False
         self._reset_pending = False
+        self._unavailable_said = False
 
     def start(self) -> bool:
         """Load the model and spawn the inference thread. Returns True on success.
@@ -136,11 +182,16 @@ class WakeWordDetector:
         if self._running:
             return True
         try:
+            if _openwakeword() is None:
+                raise RuntimeError(_IMPORT_ERROR or "openwakeword is not installed")
             from openwakeword.model import Model
             self._model = Model(wakeword_models=[WAKE_MODEL], inference_framework="onnx")
         except Exception as e:
+            # Any failure disables ONLY the wake word. The session still runs.
             self._logger(f"Wake word: could not load model — {e}")
-            self._notify("Wake word unavailable — use the WAKE NOW button.")
+            if not self._unavailable_said:
+                self._unavailable_said = True
+                self._notify("Wake word unavailable — use the WAKE NOW button.")
             self._model = None
             return False
         self._running = True
