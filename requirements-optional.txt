@@ -13,6 +13,9 @@ yt-dlp
 # ── Plugins ───────────────────────────────────────────────────────────────────
 google-api-python-client     # gmail_control, calendar_control
 google-auth-oauthlib         # gmail_control, calendar_control
+# google-api-core and proto-plus are not ready for protobuf 7 (generated-code
+# runtime mismatch), so the plugins above break without this ceiling.
+protobuf>=5.26,<7
 tinytuya                     # home_assistant — Tuya / Smart Life bulbs
 paho-mqtt                    # printer_control
 openpyxl                     # excel_writer
@@ -25,6 +28,14 @@ pdfplumber                   # file_processor — PDF text and tables
 PyPDF2                       # file_processor — PDF fallback
 python-docx                  # file_processor — .docx
 nvidia-ml-py>=12,<14         # system_monitor / HUD GPU meter (the pynvml module)
+
+# ── Local wake word ───────────────────────────────────────────────────────────
+# A PAIR that works with NumPy 2: onnxruntime 1.19 is the first build compiled
+# against NumPy 2's ABI, and openwakeword 0.6.0 declares onnxruntime<2,>=1.10,
+# so the two agree. Older onnxruntime crashes on import under NumPy 2; a
+# floating onnxruntime can pick a build openwakeword has not caught up with.
+onnxruntime>=1.19,<2
+openwakeword==0.6.0
 
 # ── Windows-only plugin support ───────────────────────────────────────────────
 win10toast; sys_platform == "win32"
