@@ -12,6 +12,26 @@ agents that write a cited report and announce it when it is ready.
 > The full manual (history, every feature, plugin authoring, troubleshooting)
 > is in [docs/handbook.md](docs/handbook.md). This file is the short version.
 
+## Download
+
+Every build is attached to a [GitHub Release](../../releases). Cut one by
+pushing a `vX.Y.Z` tag or from Actions → Release (see
+[docs/releasing.md](docs/releasing.md)).
+
+| Platform | File | Notes |
+|---|---|---|
+| Windows | `EDITH-Setup-<version>.exe` | per-user installer, no admin prompt |
+| Windows | `EDITH-Portable-<version>.zip` | unzip anywhere writable and run `EDITH.exe` |
+| Android | `EDITH-<version>.apk` | release build; `EDITH-<version>-debug.apk` when the signing secrets are absent |
+| Android | `EDITH-<version>.aab` | Play Store bundle (same `-debug` suffix without secrets) |
+
+`SHA256SUMS.txt` is published with each release:
+`sha256sum -c SHA256SUMS.txt`. The Windows binaries are not code-signed, so
+SmartScreen asks once — More info → Run anyway.
+
+User data still lives in the per-user folder below, so uninstalling or
+installing over an older version never removes your settings or memory.
+
 ## Quick start
 
 ```bash

@@ -9,7 +9,11 @@
 ; than bundling several hundred megabytes that most users never use.
 
 #define MyAppName "E.D.I.T.H"
-#define MyAppVersion "2.0"
+; The release workflow passes the tag's version: ISCC.exe /DMyAppVersion=2.0.1
+; A plain local build falls back to the version below.
+#ifndef MyAppVersion
+  #define MyAppVersion "2.0"
+#endif
 #define MyAppPublisher "FatihMakes"
 #define MyAppExeName "EDITH.exe"
 
@@ -23,7 +27,7 @@ DefaultGroupName=E.D.I.T.H
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=EDITH-Setup
+OutputBaseFilename=EDITH-Setup-{#MyAppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

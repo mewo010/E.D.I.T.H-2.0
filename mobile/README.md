@@ -51,7 +51,7 @@ per-device token and TLS pinning, but it is not hardened to face the internet.
 
 ## Build
 
-Flutter 3.50.1 / Dart 3.14 (pinned in `.github/workflows/android.yml`).
+Flutter 3.50.1 / Dart 3.14 (pinned in `.github/workflows/release.yml`).
 
 ```bash
 flutter pub get

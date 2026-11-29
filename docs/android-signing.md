@@ -46,10 +46,11 @@ workspace only; both are removed with the runner.
 
 ## 4. How the build chooses
 
-`android.yml` and `release.yml` check all four secrets. If any is missing they
-report that and build `app-debug.apk`, named `EDITH-debug.apk`, so the artifact
-is obviously not a store build. When all four are present they build
-`EDITH.apk` (release) and `EDITH.aab` (Play Store bundle).
+`release.yml` (the only build workflow) checks all four secrets. If any is
+missing it reports that and debug-signs the build, naming the artifacts
+`EDITH-<version>-debug.apk` / `EDITH-<version>-debug.aab` so they are obviously
+not store builds. When all four are present the same step produces
+`EDITH-<version>.apk` and `EDITH-<version>.aab`.
 
 Release assets always include `SHA256SUMS.txt`; verify a download with:
 

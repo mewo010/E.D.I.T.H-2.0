@@ -1,8 +1,9 @@
 # Windows build and installer
 
-`EDITH-Setup.exe` is built by [`.github/workflows/windows.yml`](../.github/workflows/windows.yml)
-on every push and attached to a GitHub Release by
-[`release.yml`](../.github/workflows/release.yml) on tags matching `v*`.
+`EDITH-Setup-<version>.exe` is built by the `build-windows` job in
+[`release.yml`](../.github/workflows/release.yml), after the `test` job passes,
+and attached to the GitHub Release for the tag. See
+[releasing.md](releasing.md) for how to start a release.
 
 ## What goes into the build
 
@@ -26,7 +27,10 @@ hundred megabytes and most users never open browser automation.
 
 ## The installer
 
-[`installer/edith.iss`](../installer/edith.iss) is Inno Setup 6:
+[`installer/edith.iss`](../installer/edith.iss) is Inno Setup 6. The release
+version is passed in by the workflow as `/DMyAppVersion=<version>`, so the
+installer's `AppVersion` and the file name follow the tag; a plain local build
+falls back to the `#define` in the script.
 
 - **Per-user** (`PrivilegesRequired=lowest`): installs to
   `%LOCALAPPDATA%\Programs\EDITH`, no administrator prompt, no Program Files.
@@ -43,7 +47,7 @@ normal UI. No terminal is required at any point.
 
 ## Portable build
 
-`dist/EDITH-portable.zip` contains the same application folder. Unzip anywhere
+`dist/EDITH-Portable-<version>.zip` contains the same application folder. Unzip anywhere
 writable and run `EDITH.exe`; user data still goes to `%APPDATA%\EDITH`, or to
 `%EDITH_DATA_DIR%` if you set it.
 
