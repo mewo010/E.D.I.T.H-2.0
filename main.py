@@ -341,8 +341,15 @@ def _render_prompt(template: str, values: dict) -> str:
 
 
 def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    """The stored Gemini key. A missing key is a sentence, not a traceback."""
+    try:
+        with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
+            key = str(json.load(f).get("gemini_api_key") or "").strip()
+    except Exception:
+        key = ""
+    if not key:
+        raise RuntimeError("no Gemini API key is configured yet")
+    return key
 
 
 def _gemini_usable() -> bool:
@@ -2813,17 +2820,27 @@ class JarvisLive:
                 if self._engine_caps is None and not _gemini_usable():
                     # Nothing can hold the conversation: Gemini has no key (or the
                     # user chose not to use it) and no local engine is set up.
-                    # Connecting anyway failed with a bare KeyError every few
-                    # seconds and told nobody anything.
+                    #
+                    # This used to reconnect every few seconds with the same
+                    # error written again and again — the "endless Reconnecting
+                    # in 3s" loop. Now: say it once, show the setup screen, and
+                    # wait with a growing delay (3s, 6s, 12s ... max 60s) so a
+                    # saved key is picked up without hammering the API.
                     if not getattr(self, "_no_engine_said", False):
                         self._no_engine_said = True
                         self.ui.write_log(
-                            "SYS: No Gemini key and no local engine set up yet — open ⚙ → "
-                            "ENGINE & PROVIDERS and choose MY OWN SETUP, or add a Gemini key.")
+                            "SYS: No Gemini key and no local engine set up yet — add a "
+                            "key on the setup screen or choose ⚙ → ENGINE & PROVIDERS → "
+                            "MY OWN SETUP. Not connecting until then.")
+                        print("[JARVIS] No API key — waiting for the setup screen to finish.")
+                        self.ui.prompt_reconfig()
                     self.ui.set_state("SLEEPING")
-                    await asyncio.sleep(5)
+                    self._no_key_backoff = min(
+                        getattr(self, "_no_key_backoff", 1.5) * 2, 60)
+                    await asyncio.sleep(self._no_key_backoff)
                     continue
                 self._no_engine_said = False
+                self._no_key_backoff = 1.5
                 config = self._build_config()
 
                 # The conversation itself. `_open_session` gives back a Gemini
